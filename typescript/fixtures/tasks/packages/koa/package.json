@@ -1,0 +1,2 @@
+{ "name": "@tasks/koa", "description": "A small Koa API for the same to-dos.",
+  "dependencies": { "koa": "3.0.0", "@koa/router": "13.1.0" } }

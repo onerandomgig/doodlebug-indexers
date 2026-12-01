@@ -1,0 +1,1 @@
+{ "name": "@shop/api", "description": "The HTTP API.", "dependencies": { "@shop/core": "*", "express": "5.1.0" } }

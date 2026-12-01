@@ -1,0 +1,2 @@
+{ "name": "@tasks/nest", "description": "Cats over HTTP, and the jobs that tidy up after them.",
+  "dependencies": { "@nestjs/common": "11.1.0", "@nestjs/core": "11.1.0", "@nestjs/schedule": "6.0.0", "@nestjs/bull": "11.0.0", "@nestjs/bullmq": "11.0.0", "drizzle-orm": "0.44.0" } }

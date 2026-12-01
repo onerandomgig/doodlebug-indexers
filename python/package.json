@@ -1,0 +1,8 @@
+{
+	"name": "code-atlas-python-indexer",
+	"private": true,
+	"description": "The Python indexer's one dependency: Pyright, whose language server resolves every call.",
+	"dependencies": {
+		"pyright": "1.1.414"
+	}
+}

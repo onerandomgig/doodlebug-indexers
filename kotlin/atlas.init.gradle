@@ -1,0 +1,8 @@
+// Applied only in the temporary checkout used for indexing. Adds the Atlas compiler plugin to every Kotlin compile.
+gradle.projectsEvaluated {
+    gradle.rootProject.allprojects.each { project ->
+        project.tasks.matching { it.name == 'compileKotlin' }.configureEach {
+            compilerOptions.freeCompilerArgs.add("-Xplugin=" + System.getenv("ATLAS_PLUGIN"))
+        }
+    }
+}

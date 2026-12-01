@@ -1,0 +1,2 @@
+{ "name": "@tasks/web", "description": "The to-do pages, their server actions and their tRPC API.",
+  "dependencies": { "next": "16.0.0", "@trpc/server": "11.0.0", "zod": "3.24.0" } }

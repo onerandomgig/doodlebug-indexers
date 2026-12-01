@@ -1,0 +1,11 @@
+// Applied only in the temporary checkout used for indexing. Adds the Atlas javac plugin to every main Java compile.
+// javac finds a plugin on the annotation processor path, so the plugin's jar joins whatever processors are there.
+gradle.projectsEvaluated {
+    gradle.rootProject.allprojects.each { project ->
+        project.tasks.matching { it.name == 'compileJava' }.configureEach {
+            def plugin = project.files(System.getenv("ATLAS_JAVAC_PLUGIN"))
+            options.annotationProcessorPath = options.annotationProcessorPath == null ? plugin : options.annotationProcessorPath + plugin
+            options.compilerArgs.add("-Xplugin:CodeAtlas")
+        }
+    }
+}

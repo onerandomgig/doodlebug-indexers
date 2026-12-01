@@ -1,0 +1,14 @@
+// Brings the Kotlin compiler the project builds with into the Gradle cache, through the project's own
+// repositories, so a project that was never built on this machine can still be indexed.
+gradle.projectsEvaluated {
+    def host = gradle.rootProject.allprojects.find { it.plugins.hasPlugin('org.jetbrains.kotlin.jvm') } ?: gradle.rootProject
+    host.tasks.register('atlasFetchCompiler') {
+        doLast {
+            def version = System.getenv('ATLAS_KOTLIN')
+            def wanted = ['kotlin-compiler-embeddable', 'kotlin-reflect'].collect {
+                host.dependencies.create("org.jetbrains.kotlin:$it:$version")
+            }
+            host.configurations.detachedConfiguration(*wanted).resolve()
+        }
+    }
+}

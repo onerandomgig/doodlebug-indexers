@@ -1,0 +1,9 @@
+{
+  "name": "code-atlas-typescript-indexer",
+  "private": true,
+  "description": "The TypeScript compiler the TypeScript indexer reads code with. Nothing else.",
+  "type": "module",
+  "dependencies": {
+    "typescript": "6.0.3"
+  }
+}
