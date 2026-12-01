@@ -16,7 +16,6 @@ SKIPPED = {"node_modules", "venv", "env", "site-packages", "build", "dist", "__p
 TEST_FILE = re.compile(r"^(test_.*|.*_tests?|tests?|conftest)\.py$")
 MARKERS = ("pyproject.toml", "setup.cfg", "setup.py")
 # Files in another language an indexer reads, to tell a Python repository from one with a few scripts.
-OTHER_SOURCES = (".kt", ".java", ".ts", ".tsx", ".go")
 
 
 def tracked(source):
@@ -49,10 +48,11 @@ def is_package(files, home):
 
 
 def reads(files):
-    """A Python repository: mostly Python sources, with a package marker, a Django manage.py or a package."""
+    """A repository with Python sources and a package marker, a Django manage.py or a package. It may hold
+    other languages too, such as a web front end beside a Python back end: which indexer reads a repository is
+    chosen by its main language (atlas/build.py indexer_for), not here."""
     sources = source_files(files)
-    others = [p for p in files if p.endswith(OTHER_SOURCES) and "node_modules/" not in p]
-    if not sources or len(others) > len(sources):
+    if not sources:
         return False
     known = set(files)
     marked = any(PurePosixPath(p).name in MARKERS + ("manage.py",) for p in files
