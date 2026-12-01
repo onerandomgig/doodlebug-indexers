@@ -11,7 +11,7 @@ import { docBefore, isInlineFunction, lineOf, nameOf, ts } from "./compiler.mjs"
 import { calledDeclaration, externalName, idOf, symbolOf, writtenName } from "./resolve.mjs";
 import { commentedNode, functionName, functionValue, holderName, parameterTypes, writtenStart } from "./shapes.mjs";
 import { drizzleTable, modelSite, routeSite } from "./sites.mjs";
-import { decoratorsOf, settingSite, trpcRouter } from "./entries.mjs";
+import { decoratorsOf, messageTable, settingSite, trpcRouter } from "./entries.mjs";
 
 /**
  * Collects declarations and calls across all files. `functions[i].sites` hold each call as
@@ -28,6 +28,7 @@ export class Collector {
 		this.decorated = []; // { type, fn (null for the class itself), decorators }
 		this.settings = [];
 		this.routers = [];
+		this.messages = []; // entries of tables of named handlers (entries.mjs messageTable)
 		this.byId = new Map(); // declaration id -> function index
 		this.classes = new Map(); // class declaration id -> its <init> function index
 		this.overrides = []; // [function index, ids of the declarations it overrides]
@@ -252,6 +253,10 @@ class FileWalk {
 		if (ts.isVariableDeclaration(node)) {
 			const table = drizzleTable(file, node);
 			if (table) this.collector.tables.push({ ...table, file: this.path });
+		}
+		if (ts.isObjectLiteralExpression(node)) {
+			const entries = messageTable(this.checker, file, node, this.holderOf(ctx));
+			if (entries) this.collector.messages.push(...entries);
 		}
 
 		const value =

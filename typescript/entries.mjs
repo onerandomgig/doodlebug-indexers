@@ -1,7 +1,7 @@
 // Code that makes an entry point without registering a route by a call: decorators (Nest's @Get, @Cron),
 // the settings that shape a whole app's paths (Nest's setGlobalPrefix), and tRPC routers. These record what
 // the code says; the adapters in frameworks/ decide what it means.
-import { lineOf, nameOf, ts } from "./compiler.mjs";
+import { isInlineFunction, lineOf, nameOf, ts } from "./compiler.mjs";
 import { idOf, originOf, writtenName } from "./resolve.mjs";
 import { argument, declarationOf } from "./sites.mjs";
 
@@ -117,4 +117,58 @@ function shorthandValue(checker, property) {
 	let symbol = checker.getShorthandAssignmentValueSymbol(property);
 	if (symbol && symbol.flags & ts.SymbolFlags.Alias) symbol = checker.getAliasedSymbol(symbol);
 	return symbol?.valueDeclaration ?? symbol?.declarations?.[0];
+}
+
+// A key that names a message, a method or a command: "chat.send", "user:create", "files/read".
+const MESSAGE_KEY = /^[A-Za-z][\w-]*(?:[.:/][\w-]+)+$/;
+// A table by this name or type is one even with a single entry.
+const TABLE_WORD = /handler|method|rpc|command|event|action|route|procedure/i;
+
+/**
+ * A table of named handlers, `const chatHandlers: Handlers = { "chat.send": async (req) => ..., "chat.abort": abort }`,
+ * as a JSON-RPC, WebSocket or IPC server keeps the messages it answers. Each entry is a message someone sends:
+ * { key, holder, start, end, line, endLine, args }, placed like a route registration. Null when it is not one.
+ */
+export function messageTable(checker, file, node, holder) {
+	const entries = [];
+	for (const property of node.properties) {
+		if (!ts.isPropertyAssignment(property) && !ts.isMethodDeclaration(property)) continue;
+		if (!property.name || !ts.isStringLiteral(property.name) || !MESSAGE_KEY.test(property.name.text)) continue;
+		const value = ts.isMethodDeclaration(property) ? property : unwrapped(property.initializer);
+		const handler = ts.isMethodDeclaration(value) || isInlineFunction(value) ? value
+			: (ts.isIdentifier(value) || ts.isPropertyAccessExpression(value)) && isFunction(declarationOf(checker, value)) ? value : null;
+		if (!handler) continue;
+		// The whole entry, key and all: a handler written inline is made a function from its property.
+		const start = property.getStart(file);
+		entries.push({
+			key: property.name.text,
+			holder,
+			args: [ts.isMethodDeclaration(handler)
+				? { inline: { start, end: handler.end, line: lineOf(file, start), endLine: lineOf(file, handler.end - 1) } }
+				: argument(checker, file, handler)],
+			start,
+			end: property.end,
+			line: lineOf(file, start),
+			endLine: lineOf(file, property.end - 1),
+		});
+	}
+	if (!entries.length) return null;
+	if (entries.length >= 2) return entries;
+	return TABLE_WORD.test(tableName(node)) ? entries : null;
+}
+
+function isFunction(declaration) {
+	if (!declaration || declaration.getSourceFile().isDeclarationFile) return false;
+	if (ts.isFunctionDeclaration(declaration) || ts.isMethodDeclaration(declaration)) return true;
+	return ts.isVariableDeclaration(declaration) && !!declaration.initializer && isInlineFunction(unwrapped(declaration.initializer));
+}
+
+/** What the table is called and typed as, for the one-entry case: "chatHandlers: GatewayRequestHandlers". */
+function tableName(node) {
+	let parent = node.parent;
+	while (parent && (ts.isParenthesizedExpression(parent) || ts.isAsExpression(parent) || ts.isSatisfiesExpression(parent)))
+		parent = parent.parent;
+	if (parent && (ts.isVariableDeclaration(parent) || ts.isPropertyAssignment(parent) || ts.isPropertyDeclaration(parent)))
+		return `${parent.name?.getText?.() ?? ""} ${parent.type?.getText?.() ?? ""}`;
+	return "";
 }

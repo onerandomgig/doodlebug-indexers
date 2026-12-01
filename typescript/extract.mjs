@@ -123,6 +123,8 @@ const procedures = collector.routers.flatMap((router, index) =>
 	router.procedures.map((p) => ({ ...p, router: index, holder: router.holder, args: p.args.map(resolvedArgument) })),
 );
 for (const router of collector.routers) delete router.procedures;
+// An entry of a table of named handlers is placed the same way: its handler, in the function the table is made in.
+const messages = collector.messages.map((m) => ({ ...m, args: m.args.map(resolvedArgument) }));
 for (const entry of collector.decorated) for (const d of entry.decorators) d.args = d.args.map(resolvedArgument);
 
 writeFileSync(
@@ -137,6 +139,7 @@ writeFileSync(
 		settings: collector.settings,
 		routers: collector.routers,
 		procedures,
+		messages,
 	}),
 );
 process.stdout.write(`${collector.files.length} files, ${collector.types.length} types, ${collector.functions.length} functions.\n`);

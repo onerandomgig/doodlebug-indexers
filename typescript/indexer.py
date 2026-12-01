@@ -64,7 +64,7 @@ def index(source, work):
     types = read_types(extracted, known)
     functions = read_functions(extracted, known, types)
     link_top_levels(extracted, functions)
-    place_routes(extracted["routes"] + extracted["procedures"], functions, known)
+    place_routes(extracted["routes"] + extracted["procedures"] + extracted.get("messages", []), functions, known)
     apis = extract_apis(extracted, functions, known, modules)
     schema, named = schema_tables(source, files, extracted["tables"])
     model_access(functions, named)
