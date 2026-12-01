@@ -16,6 +16,7 @@ from frameworks import ADAPTERS, django
 from models import Models, local_models, read_models
 from program import Program
 from resolve import implementations, read_calls, resolve_sites
+from exported import public_api
 from sources import find_modules, import_roots, package_of, reads as reads_files, source_files, tracked
 from symbols import Symbols
 from walk import FileWalk
@@ -73,7 +74,8 @@ def index(source, work):
     print(f"{len(modules)} modules, {len(program.types)} types, {len(program.functions)} functions, {len(apis)} routes, "
           f"{len(schema)} tables declared in code.", flush=True)
     return dict(language=LANGUAGE, modules=modules, files=out_files, types=program.types,
-                functions=program.functions, apis=apis, schema=schema, duplicates=[], findings=[], layers=LAYERS)
+                functions=program.functions, apis=apis, publicApi=public_api(program),
+                schema=schema, duplicates=[], findings=[], layers=LAYERS)
 
 
 def written_name(program, index):
