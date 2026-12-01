@@ -4,8 +4,8 @@
     python3 index.py path/to/repository -o facts.json
 
 It checks out the repository's current commit into a temporary folder, so uncommitted work is never read and
-the repository itself is never touched, picks the first indexer whose understands() says yes, and writes what
-its index() returns. What the facts hold is in README.md. Each language needs its own toolchain: see the
+the repository itself is never touched, picks the indexer for its main language (of those whose understands()
+says yes, the one whose language has the most files), and writes what its index() returns. What the facts hold is in README.md. Each language needs its own toolchain: see the
 README in its folder.
 """
 from pathlib import Path
@@ -37,6 +37,23 @@ def indexers():
     return found
 
 
+# Each indexer's LANGUAGE, and the file extensions that count towards it.
+EXTENSIONS = {"kotlin": (".kt", ".kts"), "java": (".java",), "typescript": (".ts", ".tsx", ".mts", ".cts"),
+              "go": (".go",), "python": (".py",)}
+
+
+def indexer_for(source):
+    """The indexer for the repository's main language, or None. A repository can hold a little of another
+    language an indexer also reads, such as a docs tool with its own go.mod inside a TypeScript project."""
+    files = subprocess.run(["git", "-C", str(source), "ls-files"], capture_output=True, text=True).stdout.split()
+    able = [indexer for indexer in indexers() if indexer.understands(source)]
+
+    def count(indexer):
+        ends = EXTENSIONS.get(str(getattr(indexer, "LANGUAGE", "")), ())
+        return sum(1 for path in files if path.endswith(ends) and "node_modules/" not in path)
+    return max(able, key=count, default=None)
+
+
 def checkout(repo, into):
     revision = subprocess.check_output(["git", "-C", str(repo), "rev-parse", "HEAD"], text=True).strip()
     subprocess.run(["git", "clone", "--quiet", "--local", "--no-checkout", str(repo), str(into)], check=True)
@@ -54,7 +71,7 @@ def main():
         source, work = Path(tmp) / "src", Path(tmp) / "work"
         work.mkdir()
         revision = checkout(repo, source)
-        indexer = next((i for i in indexers() if i.understands(source)), None)
+        indexer = indexer_for(source)
         if indexer is None:
             raise SystemExit("No indexer here reads this repository: see README.md for the languages.")
         facts = dict(revision=revision, **indexer.index(source, work))
