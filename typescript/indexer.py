@@ -12,7 +12,7 @@ import json
 from facts import LAYERS, finish, link_top_levels, read_files, read_functions, read_types, offsets
 from models import handler_access, model_access, schema_tables
 from node import run_script
-from packages import configs, find_modules, import_paths, is_test, source_files, tracked
+from packages import configs, find_modules, import_paths, is_test, public_api, source_files, tracked
 from routes import extract_apis
 # atlas/background.py asks these how start-up code runs; atlas/domain.py asks where SQL can be.
 from runs import callback, repeats, sql_text  # noqa: F401
@@ -72,5 +72,7 @@ def index(source, work):
     finish(functions)
     print(f"{len(modules)} modules, {len(types)} types, {len(functions)} functions, {len(apis)} routes, "
           f"{len(schema)} tables declared in code.", flush=True)
+    public = public_api(source, modules, extracted["files"], sources)
     return dict(language=LANGUAGE, modules=modules, files=known, types=types, functions=functions, apis=apis,
+                publicApi=public,
                 schema=schema, duplicates=[], findings=[], layers=LAYERS)

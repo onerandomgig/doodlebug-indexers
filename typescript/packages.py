@@ -175,3 +175,64 @@ def package_of(path, home, module_id):
 
 def folder_of(module_id, modules):
     return next(m["path"] for m in modules if m["id"] == module_id)
+
+
+# ---------- a package's public API ----------
+
+BUILT = re.compile(r"^(?:\./)?(?:dist|build|lib|out|esm|cjs)/")
+
+
+def entry_sources(home, package, sources):
+    """The source files a published package's entry points are built from: what `exports`, `module` and `main`
+    name, from dist/index.js back to src/index.ts, else src/index.ts or index.ts. A private package (an app,
+    a workspace tool) has none: nobody outside imports it."""
+    if package.get("private"):
+        return []
+    named = []
+
+    def add(value):
+        if isinstance(value, str):
+            named.append(value)
+        elif isinstance(value, dict):  # conditions: {"import": ..., "types": ..., "default": ...}
+            for condition in ("source", "types", "import", "module", "default", "require"):
+                add(value.get(condition))
+        elif isinstance(value, list):
+            for item in value:
+                add(item)
+
+    exports = package.get("exports")
+    if isinstance(exports, dict) and any(str(k).startswith(".") for k in exports):
+        for key, value in exports.items():
+            if key == "./package.json" or "*" in key:
+                continue
+            add(value)
+    else:
+        add(exports)
+    for field in ("source", "module", "main", "types"):
+        add(package.get(field))
+    found = []
+    for name in named + ["src/index.ts", "src/index.tsx", "index.ts"]:
+        stem = re.sub(r"\.d\.ts$|\.(?:[mc]?js|jsx|tsx?)$", "", BUILT.sub("src/", name.removeprefix("./")))
+        for path in (f"{stem}.ts", f"{stem}.tsx", f"{stem}/index.ts"):
+            full = (PurePosixPath(home) / path).as_posix() if home else path
+            if full in sources and full not in found:
+                found.append(full)
+                break
+    return found
+
+
+def public_api(source, modules, extracted_files, sources):
+    """The functions each published package exports, as [{fn, name, package}]: what someone using the library
+    calls. One exported under several names or by several entry points is listed once."""
+    by_path = {f["path"]: f for f in extracted_files}
+    source_set = set(sources)
+    found, seen = [], set()
+    for module in modules:
+        package = read_json(source / module["path"] / "package.json")
+        name = package.get("name") or module["id"]
+        for path in entry_sources(module["path"], package, source_set):
+            for exported, fn in sorted((by_path.get(path) or {}).get("exports", {}).items()):
+                if fn not in seen:
+                    seen.add(fn)
+                    found.append(dict(fn=fn, name=exported, package=name))
+    return found
