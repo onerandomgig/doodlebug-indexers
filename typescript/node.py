@@ -62,12 +62,23 @@ def environment():
     return dict(os.environ, ATLAS_TYPESCRIPT_HOME=str(ensure_compiler()))
 
 
+def heap():
+    """Node's flag for how much memory the type checker may use. Node stops at about 4 GB by default, and a
+    large repository needs more (OpenClaw's 50,000 files take about 8): half this machine's memory, at most 16 GB."""
+    try:
+        memory = os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES")
+    except (ValueError, OSError):
+        return []
+    megabytes = min(16 * 1024, memory // 2 // (1024 * 1024))
+    return [f"--max-old-space-size={megabytes}"] if megabytes > 4096 else []
+
+
 def run_script(script, *args):
     """Run one of this folder's scripts to the end, its output shown as the build's."""
-    subprocess.run([node(), str(HERE / script), *map(str, args)], check=True, env=environment())
+    subprocess.run([node(), *heap(), str(HERE / script), *map(str, args)], check=True, env=environment())
 
 
 def start_script(script):
     """Start one of this folder's scripts that answers requests on its standard input, one per line."""
-    return subprocess.Popen([node(), str(HERE / script)], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+    return subprocess.Popen([node(), *heap(), str(HERE / script)], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                             text=True, env=environment())
