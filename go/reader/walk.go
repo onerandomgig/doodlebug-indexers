@@ -29,6 +29,17 @@ func (r *Reader) walkFile(f recordedFile) {
 	w := &walker{r: r, file: f.index, info: f.pkg.TypesInfo, litVars: map[types.Object]*ast.FuncLit{},
 		called: map[ast.Node]bool{}, argOf: map[ast.Node]ast.Expr{}, held: map[*ast.FuncLit]bool{}}
 	w.findHeldLiterals(f.ast)
+	// A command declared at package level, `var rootCmd = &cobra.Command{...}`, is in no function's body.
+	for _, decl := range f.ast.Decls {
+		if gen, ok := decl.(*ast.GenDecl); ok {
+			ast.Inspect(gen, func(n ast.Node) bool {
+				if lit, ok := n.(*ast.CompositeLit); ok {
+					frameworks.Cobra(r.code, w.info, lit)
+				}
+				return true
+			})
+		}
+	}
 	for _, decl := range f.ast.Decls {
 		if fn, ok := decl.(*ast.FuncDecl); ok && fn.Body != nil {
 			if obj, ok := w.info.Defs[fn.Name].(*types.Func); ok {
@@ -79,6 +90,8 @@ func (w *walker) walk(fid int, body ast.Node) {
 			return false
 		case *ast.CallExpr:
 			w.call(fid, n)
+		case *ast.CompositeLit:
+			frameworks.Cobra(w.r.code, w.info, n)
 		case *ast.Ident:
 			w.ident(fid, n)
 		case *ast.ForStmt:
