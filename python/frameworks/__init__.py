@@ -4,6 +4,6 @@ file, added here.
 
 Each adapter has `find(program)`, returning its use cases. One may also add calls the framework makes,
 such as a request queuing a Celery task, before the calls are read."""
-from frameworks import apscheduler, celery, django, fastapi, flask
+from frameworks import apscheduler, celery, cli, django, fastapi, flask
 
-ADAPTERS = [django, fastapi, flask, celery, apscheduler]
+ADAPTERS = [django, fastapi, flask, celery, apscheduler, cli]

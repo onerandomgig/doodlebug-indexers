@@ -1,4 +1,4 @@
 [project]
 name = "shop"
 version = "0.1.0"
-dependencies = ["django", "djangorestframework", "celery", "fastapi", "sqlalchemy", "flask", "apscheduler"]
+dependencies = ["django", "djangorestframework", "celery", "fastapi", "sqlalchemy", "flask", "apscheduler", "typer", "click"]
