@@ -9,6 +9,16 @@ Doodlebug draws as a map, sequence diagrams and a commit-by-commit audit.
 These are the indexers the Doodlebug app runs, published so you can see exactly how your code is read, check
 it, and add what is missing. The app itself is not open source.
 
+## What is Doodlebug?
+
+Doodlebug is a Mac app that helps you understand and audit the code your AI writes. Open a repository and it
+draws one map of what the code does: from the architecture down to a single function, every request as a
+sequence diagram, your data and how it changes, and what each commit touched and which rules it broke. Your code
+never leaves your computer.
+
+- See it working on real open-source code, no install needed: [doodlebug.pro/explore](https://doodlebug.pro/explore)
+- Download it, free for 7 days: [doodlebug.pro](https://doodlebug.pro)
+
 ## Run one
 
 ```bash
