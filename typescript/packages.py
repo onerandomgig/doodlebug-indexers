@@ -118,7 +118,11 @@ def module_ids(folders, top_name):
         shared += 1
     ids = {f: "/".join(p[shared:]) for f, p in parts.items()}
     if "" in folders:
-        ids[""] = top_name
+        # A root package (or the default "app") can have the same name as a child.
+        root_id = top_name
+        while root_id in ids.values():
+            root_id += "-root"
+        ids[""] = root_id
     return ids
 
 
