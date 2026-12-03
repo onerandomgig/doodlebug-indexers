@@ -10,7 +10,7 @@ from pathlib import Path
 import json
 
 from facts import LAYERS, finish, link_top_levels, read_files, read_functions, read_types, offsets
-from models import handler_access, medusa_access, model_access, schema_tables
+from models import handler_access, medusa_access, medusa_own_tables, model_access, schema_tables
 from node import run_script
 from packages import configs, find_modules, import_paths, is_test, public_api, source_files, tracked
 from routes import extract_apis
@@ -68,6 +68,7 @@ def index(source, work):
     apis = extract_apis(extracted, functions, known, modules)
     schema, named = schema_tables(source, files, extracted["tables"])
     medusa_access(functions, named)
+    medusa_own_tables(functions, schema, named)
     model_access(functions, named)
     handler_access(apis, functions, named)
     finish(functions)

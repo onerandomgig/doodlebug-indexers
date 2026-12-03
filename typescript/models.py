@@ -16,6 +16,11 @@ model. A module's service is made by `MedusaService({ Wallet })`, which gives it
 methods exist only as generated types, so a call is known by its name alone: the verb says read or write
 and the rest names the model, in the singular or the plural.
 
+Medusa's own models, such as Order and Product, are declared in its packages and not in the project. A
+project that depends on Medusa reaches them the same two ways: through a module's service, as
+`orderService.retrieveOrder(id)`, and through `query.graph({ entity: "order" })`. Each one the project
+uses becomes a table without columns, since the project does not say what they are.
+
 The tables go into the snapshot as atlas/domain.py's would from migrations, with `migration` naming the
 file that declares them. SQL in strings, such as `prisma.$queryRaw`, is read by atlas/domain.py as for
 any language.
@@ -75,6 +80,27 @@ MEDUSA_READS = ("listAndCount", "list", "retrieve")
 MEDUSA_WRITES = ("create", "update", "upsert", "softDelete", "delete", "restore")
 
 
+# The models of Medusa's commerce modules that a project is likely to read or write.
+MEDUSA_OWN = """Order OrderLineItem OrderChange OrderExchange OrderClaim Return Product ProductVariant
+ProductCategory ProductCollection ProductTag ProductType ProductOption Cart LineItem Customer CustomerAddress
+CustomerGroup Region Payment PaymentCollection PaymentSession Refund Fulfillment FulfillmentSet ShippingOption
+ShippingProfile StockLocation InventoryItem InventoryLevel ReservationItem Promotion Campaign PriceList
+PriceSet Price SalesChannel Store User Invite ApiKey TaxRate TaxRegion Notification Currency""".split()
+# Names a project is as likely to use for something of its own: a marketing campaign, a physical store.
+# A method named after one, such as `createCampaign`, says nothing; `query.graph` names the entity outright.
+MEDUSA_COMMON_WORDS = {"Campaign", "Store", "Price", "PriceSet", "Notification", "Invite", "Currency", "Return"}
+MEDUSA_ALIASES = {"variant": "product_variant", "variants": "product_variant"}
+
+
+def snake(name):
+    return re.sub(r"(?<!^)(?=[A-Z])", "_", name).lower()
+
+
+def depends_on_medusa(source, files):
+    return any(path.endswith("package.json") and '"@medusajs/' in (source / path).read_text(errors="replace")
+               for path in files)
+
+
 def read_medusa(path, text):
     """Each `model.define` in a file as {model, table, columns, migration}. A relation is no column here."""
     found = []
@@ -104,14 +130,29 @@ def medusa_call(name, named):
 
 
 def medusa_access(functions, named):
-    """Add to each function's `models` the tables its calls of generated Medusa service methods touch."""
+    """Add to each function's `models` the tables its calls of generated Medusa service methods touch, and
+    name the table each `query.graph` reads."""
     if not any(kind == "medusa" for kind, _ in named):
         return
     for f in functions:
+        for site in f.get("models", []):
+            if "medusaEntity" in site:
+                entity = MEDUSA_ALIASES.get(site["medusaEntity"], site["medusaEntity"])
+                site["table"] = named.get(("medusaEntity", entity))
         for site in f.get("sites", []):
             found = site["target"] is None and site.get("name") and medusa_call(site["name"], named)
             if found:
                 f.setdefault("models", []).append(dict(table=found[0], mode=found[1], line=site["line"]))
+
+
+def medusa_own_tables(functions, tables, named):
+    """Add to `tables` each of Medusa's own models the code touches. They have no columns here."""
+    own = {table for (kind, _), table in named.items() if kind == "medusaOwn"}
+    for f in functions:
+        for site in f.get("models", []):
+            table = site.get("table")
+            if table in own and table not in tables:
+                tables[table] = dict(name=table, columns=[], refs=[], migration=None)
 
 
 def schema_tables(source, files, drizzle):
@@ -129,8 +170,19 @@ def schema_tables(source, files, drizzle):
             for model in read_medusa(path, text) if "model" in text and ".define(" in text else []:
                 tables.setdefault(model["table"], dict(name=model["table"], columns=model["columns"], refs=[],
                                                        migration=path))
+                named[("medusaEntity", model["table"])] = model["table"]
                 for name in plurals(model["model"]):
                     named[("medusa", name)] = model["table"]
+    if depends_on_medusa(source, files):
+        # The project's own model wins when it has one of the same name.
+        for model in MEDUSA_OWN:
+            table = snake(model)
+            if table in tables:
+                continue
+            named[("medusaOwn", table)] = table
+            named.setdefault(("medusaEntity", table), table)
+            for name in plurals(model) if model not in MEDUSA_COMMON_WORDS else []:
+                named.setdefault(("medusa", name), table)
     variables = {t["variable"]: t["name"] for t in drizzle}
     for table in drizzle:
         refs = [[own, variables.get(target, target), other] for own, target, other in table["refs"]]
@@ -149,7 +201,7 @@ def tables_used(sites, named):
         elif "drizzleQuery" in site:
             table = named.get(("drizzle", site["drizzleQuery"]))
         else:
-            table = site["table"]
+            table = site.get("table")
         if table and (table not in used or site["mode"] == "w" and used[table][0] == "r"):
             used[table] = (site["mode"], site["line"])
     return [[table, mode, line] for table, (mode, line) in used.items()]

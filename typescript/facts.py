@@ -144,7 +144,9 @@ def read_functions(extracted, files, types):
 
 def link_top_levels(extracted, functions):
     """Importing a file runs its top level. A file nothing imports is where the program starts: its
-    top level is an entry point, as `main` is in Kotlin (atlas/background.py)."""
+    top level is an entry point, as `main` is in Kotlin (atlas/background.py). A file that exports something
+    is written to be imported: a component nobody uses yet, or a settings file a tool loads, such as
+    `vite.config.ts`. It starts nothing, so it is not one."""
     top = {f["file"]: i for i, f in enumerate(functions) if f.get("topLevel")}
     imported = set()
     for index, file in enumerate(extracted["files"]):
@@ -154,7 +156,7 @@ def link_top_levels(extracted, functions):
                 if target in top and target != index:
                     functions[top[index]]["calls"].append([top[target], 1, "call"])
     for file, fid in top.items():
-        if file not in imported:
+        if file not in imported and not extracted["files"][file].get("exportsSomething"):
             functions[fid]["entry"] = True
 
 

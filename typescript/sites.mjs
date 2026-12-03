@@ -152,7 +152,18 @@ function tableDeclared(init) {
 	return DRIZZLE_TABLES.has(name) && first && ts.isStringLiteralLike(first) ? first.text : null;
 }
 
-/** A read or write of a table: { prisma: model, mode }, { table: name, mode } or { drizzleQuery: key, mode }. */
+// Medusa reads across modules with `query.graph({ entity: "order", fields: [...] })`, or `query.index`.
+const MEDUSA_QUERIES = new Set(["graph", "index"]);
+
+/** The entity such a query names, `order` for `{ entity: "order" }`, or null. */
+function medusaEntity(options) {
+	if (!options || !ts.isObjectLiteralExpression(options)) return null;
+	const named = options.properties.find((p) => ts.isPropertyAssignment(p) && p.name.getText() === "entity");
+	return named && ts.isStringLiteralLike(named.initializer) ? named.initializer.text : null;
+}
+
+/** A read or write of a table: { prisma: model, mode }, { table: name, mode }, { drizzleQuery: key, mode }
+ * or { medusaEntity: name, mode }. */
 export function modelSite(checker, file, call) {
 	const callee = call.expression;
 	if (!ts.isPropertyAccessExpression(callee)) return null;
@@ -162,6 +173,8 @@ export function modelSite(checker, file, call) {
 		const table = drizzleTableName(checker, call.arguments[0]);
 		if (table) return { table, mode: DRIZZLE_MODE[op], line };
 	}
+	const entity = MEDUSA_QUERIES.has(op) ? medusaEntity(call.arguments[0]) : null;
+	if (entity) return { medusaEntity: entity, mode: "r", line };
 	const holder = callee.expression;
 	if (PRISMA_MODE[op] && ts.isPropertyAccessExpression(holder)) {
 		const inner = holder.expression;

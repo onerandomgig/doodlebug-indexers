@@ -44,6 +44,8 @@ export class Collector {
 		new FileWalk(this, checker, file, fileIndex, path).run();
 		record.imports = importsOf(checker, file);
 		record.exports = exportsOf(checker, file);
+		const module = checker.getSymbolAtLocation(file);
+		record.exportsSomething = !!module && checker.getExportsOfModule(module).length > 0;
 	}
 }
 
@@ -391,6 +393,15 @@ function importsOf(checker, file) {
 		const target = checker.getSymbolAtLocation(specifier)?.valueDeclaration;
 		if (target && ts.isSourceFile(target) && !target.isDeclarationFile) found.add(target.fileName);
 	}
+	// A file loaded when it is needed, `lazy(() => import("./pages/Home"))`, is imported all the same.
+	const visit = (node) => {
+		if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword && node.arguments.length === 1) {
+			const target = checker.getSymbolAtLocation(node.arguments[0])?.valueDeclaration;
+			if (target && ts.isSourceFile(target) && !target.isDeclarationFile) found.add(target.fileName);
+		}
+		ts.forEachChild(node, visit);
+	};
+	visit(file);
 	return [...found];
 }
 
