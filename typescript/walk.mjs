@@ -267,10 +267,12 @@ class FileWalk {
 				: null;
 		if (value) {
 			const fn = this.addFunction(value, holderName(file, node), ctx, { range: node, owner: null });
+			if (ts.isPropertyAssignment(node)) this.handOver(node, value, holderName(file, node), ctx);
 			return this.visitBody(value, { holder: fn, owner: null, handed: false });
 		}
 		if (ts.isMethodDeclaration(node) && ts.isObjectLiteralExpression(node.parent)) {
 			const fn = this.addFunction(node, functionName(file, node), ctx, { owner: null });
+			this.handOver(node, node, functionName(file, node), ctx);
 			return this.visitBody(node, { holder: fn, owner: null, handed: false });
 		}
 		if (ts.isVariableDeclaration(node) && node.initializer && ts.isClassExpression(node.initializer)) {
@@ -285,6 +287,15 @@ class FileWalk {
 			this.recordCall(node, ctx);
 		else if (isValueUse(node)) this.recordReference(node, ctx);
 		ts.forEachChild(node, (child) => this.visit(child, ctx));
+	}
+
+	/** A function written in the options handed to a call, `Bun.serve({ fetch(req) { ... } })`, is run by
+	 * whoever was given the options. The code making that call is where it starts, so it calls it. */
+	handOver(property, fn, name, ctx) {
+		const options = property.parent;
+		const call = options.parent;
+		if (!(ts.isCallExpression(call) || ts.isNewExpression(call)) || !call.arguments?.includes(options)) return;
+		this.site({ ...ctx, handed: true }, property, idOf(fn), name, "call");
 	}
 
 	holderOf(ctx) {
