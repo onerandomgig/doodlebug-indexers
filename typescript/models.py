@@ -10,6 +10,12 @@ and joins read it; `db.insert(users)`, `db.update(users)` and `db.delete(users)`
 known through the checker, from the variable passed. The relational API, `db.query.users.findMany()`,
 reads the table held in the schema's `users` variable.
 
+Medusa: each `model.define("wallet", { ... })` is a table, and the variable it is kept in names the
+model. A module's service is made by `MedusaService({ Wallet })`, which gives it `listWallets`,
+`retrieveWallet`, `createWallets`, `updateWallets`, `deleteWallets` and a few more. Those
+methods exist only as generated types, so a call is known by its name alone: the verb says read or write
+and the rest names the model, in the singular or the plural.
+
 The tables go into the snapshot as atlas/domain.py's would from migrations, with `migration` naming the
 file that declares them. SQL in strings, such as `prisma.$queryRaw`, is read by atlas/domain.py as for
 any language.
@@ -62,6 +68,52 @@ def read_prisma(path, text):
     return found
 
 
+MEDUSA_MODEL = re.compile(r"(?:const|let|var)\s+(\w+)\s*=\s*model\s*\.\s*define\(\s*[\"'`]([\w.-]+)[\"'`]\s*,\s*\{(.*?)\n\}\)", re.S)
+MEDUSA_FIELD = re.compile(r"^\s*(\w+)\s*:\s*model\s*\.\s*(\w+)\((.*)", re.M)
+MEDUSA_RELATIONS = {"hasOne", "hasMany", "belongsTo", "manyToMany"}
+MEDUSA_READS = ("listAndCount", "list", "retrieve")
+MEDUSA_WRITES = ("create", "update", "upsert", "softDelete", "delete", "restore")
+
+
+def read_medusa(path, text):
+    """Each `model.define` in a file as {model, table, columns, migration}. A relation is no column here."""
+    found = []
+    for variable, table, body in MEDUSA_MODEL.findall(text):
+        columns = [dict(name=name, type=kind, key=".primaryKey()" in rest, required=".nullable()" not in rest)
+                   for name, kind, rest in MEDUSA_FIELD.findall(body) if kind not in MEDUSA_RELATIONS]
+        found.append(dict(model=variable, table=table, columns=columns, migration=path))
+    return found
+
+
+def plurals(name):
+    """A model's name as Medusa writes it in a service's method names: itself, and its plural."""
+    if name.endswith("y") and name[-2:-1] not in "aeiou":
+        return {name, name[:-1] + "ies"}
+    return {name, name + ("es" if name.endswith(("s", "x", "ch", "sh")) else "s")}
+
+
+def medusa_call(name, named):
+    """(table, mode) for a call of a generated service method, such as `createWallets`, or None."""
+    method = name.rsplit(".", 1)[-1]
+    for mode, verbs in (("r", MEDUSA_READS), ("w", MEDUSA_WRITES)):
+        for verb in verbs:
+            table = method.startswith(verb) and named.get(("medusa", method[len(verb):]))
+            if table:
+                return table, mode
+    return None
+
+
+def medusa_access(functions, named):
+    """Add to each function's `models` the tables its calls of generated Medusa service methods touch."""
+    if not any(kind == "medusa" for kind, _ in named):
+        return
+    for f in functions:
+        for site in f.get("sites", []):
+            found = site["target"] is None and site.get("name") and medusa_call(site["name"], named)
+            if found:
+                f.setdefault("models", []).append(dict(table=found[0], mode=found[1], line=site["line"]))
+
+
 def schema_tables(source, files, drizzle):
     """The tables declared in code, as atlas/domain.py keeps tables: name -> {name, columns, refs, migration},
     and how code names them: ("prisma", property) or ("drizzle", variable) -> table name."""
@@ -72,6 +124,13 @@ def schema_tables(source, files, drizzle):
                 tables.setdefault(model["table"], dict(name=model["table"], columns=model["columns"],
                                                        refs=model["refs"], migration=path))
                 named[("prisma", lower_first(model["model"]))] = model["table"]
+        elif re.fullmatch(r".*\.[mc]?ts", path) and "/models/" in "/" + path:
+            text = (source / path).read_text(errors="replace")
+            for model in read_medusa(path, text) if "model" in text and ".define(" in text else []:
+                tables.setdefault(model["table"], dict(name=model["table"], columns=model["columns"], refs=[],
+                                                       migration=path))
+                for name in plurals(model["model"]):
+                    named[("medusa", name)] = model["table"]
     variables = {t["variable"]: t["name"] for t in drizzle}
     for table in drizzle:
         refs = [[own, variables.get(target, target), other] for own, target, other in table["refs"]]
